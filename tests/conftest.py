@@ -1,5 +1,6 @@
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -11,7 +12,6 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.pool import StaticPool
 
 from app.database import get_db
 from app.models import Album, Base, Comment, Photo, Post, Setting, Todo, User
@@ -20,12 +20,8 @@ from app.routes.resources import router as resources_router
 
 
 @pytest_asyncio.fixture
-async def test_engine() -> AsyncGenerator[Any, None]:
-    engine = create_async_engine(
-        "sqlite+aiosqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+async def test_engine(tmp_path: Path) -> AsyncGenerator[Any, None]:
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'test.db'}")
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     yield engine
