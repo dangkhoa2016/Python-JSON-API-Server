@@ -4,6 +4,7 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     APP_ENV: str = "development"
     DEBUG_SQL: bool = False
+    HTTP_LOG_ENABLED: bool = True
     PORT: int = 3000
     DB_PATH: str = "./storage/data.db"
     REDIS_URL: str | None = None
