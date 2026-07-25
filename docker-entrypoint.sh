@@ -13,4 +13,7 @@ case "${SEED_DATA_ON_STARTUP:-false}" in
         exit 2
         ;;
 esac
+if [ "${LOCAL_REDIS_ENABLED:-false}" != false ]; then
+  exec docker-redis-run.sh "$@"
+fi
 exec "$@"

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+
 @pytest.fixture
 def fake_python_env(tmp_path: Path) -> tuple[dict[str, str], Path]:
     bin_dir = tmp_path / "bin"
@@ -128,6 +129,12 @@ def test_dockerfile_is_multi_stage():
     text = Path("Dockerfile").read_text()
     assert "AS builder" in text
     assert text.count("FROM python:") == 2
+
+
+def test_dockerfile_has_healthcheck():
+    text = Path("Dockerfile").read_text()
+    assert "HEALTHCHECK" in text
+    assert "/health" in text
 
 
 def test_dockerfile_runs_as_non_root():
