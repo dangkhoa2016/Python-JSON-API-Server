@@ -51,7 +51,7 @@ include = ["app*"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
-addopts = "--cov=app --cov-report=term-missing"
+addopts = "--cov=app --cov-branch --cov-report=term-missing"
 
 [tool.coverage.run]
 concurrency = ["greenlet"]
