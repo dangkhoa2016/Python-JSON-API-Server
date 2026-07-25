@@ -53,12 +53,17 @@ async def check_admin_auth(request: Request, db: AsyncSession) -> bool:
     if not settings.ADMIN_KEY:
         return False
 
-    auth_header = request.headers.get("authorization", "")
-    match = re.match(r"^Bearer\s+(.+)$", auth_header, re.IGNORECASE)
-    if not match:
-        return False
-
-    token = match.group(1)
+    header_name = settings.HEADER_ADMIN_AUTHENTICATION.lower()
+    auth_header = request.headers.get(header_name, "")
+    if header_name == "authorization":
+        match = re.match(r"^Bearer\s+(.+)$", auth_header, re.IGNORECASE)
+        if not match:
+            return False
+        token = match.group(1)
+    else:
+        token = auth_header
+        if not token:
+            return False
 
     cached = _get_cached_auth(token)
     if cached is not None:

@@ -382,3 +382,22 @@ class TestAdminApplyFailure:
         )
         assert resp.status_code == 503
         assert "super-secret-value" not in resp.text
+
+
+@pytest.mark.parametrize("header", ["X-Auth-Token", "Master-Admin-Token"])
+async def test_custom_admin_header(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, header: str
+) -> None:
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "HEADER_ADMIN_AUTHENTICATION", header)
+    for headers, status in [
+        ({}, 401),
+        ({"Authorization": "Bearer test-admin-key"}, 401),
+        ({header: "", "Authorization": "Bearer test-admin-key"}, 401),
+        ({header: "wrong", "Authorization": "Bearer test-admin-key"}, 401),
+        ({header: "Bearer test-admin-key"}, 401),
+        ({header.lower(): "test-admin-key", "Authorization": "Bearer gateway-token"}, 200),
+    ]:
+        response = await client.get("/api/admin/settings", headers=headers)
+        assert response.status_code == status

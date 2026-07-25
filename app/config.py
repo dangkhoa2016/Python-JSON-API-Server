@@ -1,3 +1,6 @@
+import re
+
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
 
 
@@ -16,11 +19,29 @@ class Settings(BaseSettings):
     RATE_LIMIT_MAX: int = 100
     RATE_LIMIT_WINDOW_MS: int = 60000
     ADMIN_KEY: str = ""
+    HEADER_ADMIN_AUTHENTICATION: str = "Authorization"
     DEFAULT_PAGE_SIZE: int = 10
     MAX_PAGE_SIZE: int = 100
     MAX_BODY_SIZE: int = 1048576
     TRUSTED_PROXIES: list[str] = ["127.0.0.1", "::1"]
     SEED_API_BASE_URL: str = "https://jsonplaceholder.typicode.com"
+    SEED_DATA_ON_STARTUP: bool = False
+    SEED_TIMEOUT_SECONDS: float = 60.0
+
+    @field_validator("HEADER_ADMIN_AUTHENTICATION")
+    @classmethod
+    def validate_admin_auth_header(cls, value: str) -> str:
+        value = value or "Authorization"
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]*", value) or re.fullmatch(
+            r"accept|accept-encoding|access-control-.*|connection|content-.*|cookie|host|"
+            r"origin|referer|sec-.*|proxy-.*|transfer-encoding|upgrade|user-agent|"
+            r"te|trailer|expect|date|dnt|keep-alive|via|set-cookie|range|x-http-method-override|"
+            r"x-http-method|x-method-override|x-forwarded-.*|forwarded|x-real-ip",
+            value,
+            re.IGNORECASE,
+        ):
+            raise ValueError("Invalid HEADER_ADMIN_AUTHENTICATION")
+        return value
 
     @property
     def rate_limit_window_sec(self) -> int:
