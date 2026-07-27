@@ -53,6 +53,9 @@ class RedisClient:
         self._redis: aioredis.Redis | None = None
         self._connected = False
         self._next_recovery_at = 0.0
+        self._local_fallback_enabled = False
+        self._external_active = False
+        self._switch_lock = asyncio.Lock()
 
     @property
     def connected(self) -> bool:
@@ -64,7 +67,27 @@ class RedisClient:
         kwargs = self._redis.connection_pool.connection_kwargs
         return str(kwargs.get("host", "127.0.0.1")), int(kwargs.get("port", 6379))
 
+    def enable_local_fallback(self) -> None:
+        """Enable loopback fallback for an external REDIS_URL on the Modal image."""
+        self._local_fallback_enabled = True
+
+    async def _switch_to_local(self) -> None:
+        self._external_active = False
+        await self.quit()
+        logger.warning("External Redis unavailable; switching to local Redis")
+        await self._connect()
+
     async def connect(self, opts: dict[str, Any] | None = None) -> None:
+        self._external_active = self._local_fallback_enabled and bool(opts and "url" in opts)
+        try:
+            await self._connect(opts)
+        except ValueError:
+            if not self._external_active:
+                raise
+        if self._external_active and not self.connected:
+            await self._switch_to_local()
+
+    async def _connect(self, opts: dict[str, Any] | None = None) -> None:
         if opts and "url" in opts:
             self._redis = aioredis.from_url(
                 opts["url"],
@@ -102,6 +125,11 @@ class RedisClient:
     async def recover(self) -> None:
         if self.connected or self._redis is None or time.monotonic() < self._next_recovery_at:
             return
+        if self._external_active:
+            async with self._switch_lock:
+                if self._external_active and not self.connected:
+                    await self._switch_to_local()
+            return
         self._next_recovery_at = time.monotonic() + 5
         client = self._redis
         try:
@@ -128,8 +156,24 @@ class RedisClient:
             raise
 
     async def reconnect(self, opts: dict[str, Any] | None = None) -> None:
-        await self.quit()
-        await self.connect(opts)
+        if not self._local_fallback_enabled:
+            await self.quit()
+            await self.connect(opts)
+            return
+
+        async with self._switch_lock:
+            candidate = RedisClient()
+            try:
+                await candidate.connect(opts)
+                if not candidate.connected:
+                    raise RuntimeError("New Redis endpoint is not reachable")
+                self._redis, candidate._redis = candidate._redis, self._redis
+                self._connected = True
+                self._external_active = bool(opts and "url" in opts)
+                self._next_recovery_at = 0.0
+            finally:
+                # Close the rejected candidate, or the old pool after a successful swap.
+                await candidate.quit()
 
     async def quit(self) -> None:
         if self._redis:
